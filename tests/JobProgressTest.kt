@@ -668,6 +668,9 @@ fun main() {
     check(setup.resumeStep(permissionStep, verified = false) == apiStep)
     check(setup.resumeStep(permissionStep, verified = true) == permissionStep)
     check(setup.resumeStep(null, verified = true) == permissionStep)
+    val voiceStep = SetupPolicy.Step.VOICE
+    check(setup.resumeStep(voiceStep, verified = false) == apiStep)
+    check(setup.resumeStep(voiceStep, verified = true) == voiceStep)
     val startedReplay = setup.proofForRun(replay = true, storedProof = true, replayProof = false)
     check(setup.resumeStep(null, verified = startedReplay) == welcomeStep)
     check(setup.resumeStep(permissionStep, verified = startedReplay) == apiStep)
@@ -1043,6 +1046,16 @@ fun main() {
     check(CarCommand.parse("Navigate to Main Street and then send a message") == null)
     check(CarCommand.parse("navigate to test&mode=w") == null)
     check(CarCommand.parse("navigate to https://example.com/") == null)
+    // A spoken street number is digits; a place name stays exactly as heard.
+    check(CarCommand.parse("navigate to one one two four Main Street") == CarCommand.Navigate("1124 Main Street"))
+    check(CarCommand.parse("navigate to forty two Oak Avenue") == CarCommand.Navigate("42 Oak Avenue"))
+    check(CarCommand.parse("navigate to two hundred and five Pine Street") == CarCommand.Navigate("205 Pine Street"))
+    check(CarCommand.parse("navigate to twelve thirty four Main Street") == CarCommand.Navigate("1234 Main Street"))
+    check(CarCommand.parse("navigate to nine oh five Lake View Drive") == CarCommand.Navigate("905 Lake View Drive"))
+    check(CarCommand.parse("navigate to first and main") == CarCommand.Navigate("first and main"))
+    check(CarCommand.parse("navigate to fifty fifth street") == CarCommand.Navigate("fifty fifth street"))
+    check(CarCommand.parse("navigate to one world trade center") == CarCommand.Navigate("one world trade center"))
+    check(CarCommand.parse("navigate to six flags") == CarCommand.Navigate("six flags"))
     check(CarCommand.parse("pause YouTube") == null)
     check(CarCommand.parse("play emo route mix") == CarCommand.SpotifyPlaylist("emo route mix"))
     check(CarCommand.parse("Play Emo Route Mix on Spotify.") == CarCommand.SpotifyPlaylist("Emo Route Mix"))
@@ -1069,6 +1082,15 @@ fun main() {
     check(CarCommand.parse("skip this track") == CarCommand.Spotify.NEXT)
     check(CarCommand.parse("play jazz and then navigate home") == null)
     check(CarCommand.parse("play something with me") == null)
+    // A comma is part of a song's name, not a second task.
+    check(CarCommand.parse("play Hey, Soul Sister") == CarCommand.SpotifyPlaylist("Hey, Soul Sister", namedPlaylist = false))
+    // An ask that names nothing to find starts music instead of searching for "a".
+    check(CarCommand.parse("play a playlist") == CarCommand.Spotify.PLAY)
+    check(CarCommand.parse("play a song or playlist") == CarCommand.Spotify.PLAY)
+    check(CarCommand.parse("play a song from my playlist") == CarCommand.Spotify.PLAY)
+    check(CarCommand.parse("play some songs") == CarCommand.Spotify.PLAY)
+    check(CarCommand.parse("play some music please") == CarCommand.Spotify.PLAY)
+    check(CarCommand.parse("play a song for me") == CarCommand.Spotify.PLAY)
     check(CarCommand.parse("play jazz for me") == CarCommand.SpotifyPlaylist("jazz", namedPlaylist = false))
     // Reading the shade is a spoken local answer: not a driving command and not a job.
     check(CarCommand.parse("read me my notifications") == null)
@@ -1238,6 +1260,19 @@ fun main() {
     check(wakePhrase.accept("That was funny", 48_000) == null)
     check(wakePhrase.accept("Hey Pep, pause Spotify", 49_000) == "pause Spotify")
     check(wakePhrase.accept("Pep, pause Spotify", 49_100) == "pause Spotify") // Variant spelling as a direct address.
+
+    // Extra trigger words wake him like his name: direct at the start of a request or in
+    // an address frame — never as an ordinary noun in conversation.
+    val computer = WakePhrase(listOf("computer", "hey buddy"))
+    check(computer.accept("Computer, pause Spotify", 1) == "pause Spotify")
+    check(computer.accept("computer pause Spotify", 2) == "pause Spotify")
+    check(computer.accept("Computer", 3) == null && computer.awaiting) // Said alone, he listens.
+    check(computer.accept("play something", 4) == "play something")
+    check(computer.accept("Hey buddy, what time is it?", 5) == "what time is it?")
+    check(computer.accept("my computer is slow", 6) == null) // An ordinary noun, not an address.
+    check(computer.accept("Good one, computer!", 7) == "Good one!")
+    check(computer.accept("tell me about my computer", 8) == null)
+    check(WakePhrase().accept("Computer, pause", 9) == null) // Unset words wake no one.
     check(wakePhrase.accept("Pip’s next move", 49_200) == null)
     check(wakePhrase.accept("Pip…", 50_000) == null && wakePhrase.awaiting)
     check(wakePhrase.accept("pause Spotify", 50_600) == "pause Spotify")
@@ -1658,7 +1693,9 @@ fun main() {
     check(ChatWindow.forReply(window, "next").takeLast(2) == listOf(userTurn, Msg("user", "next")))
     check(ChatWindow.forReply(emptyList(), "next") == listOf(Msg("user", "next")))
     val long = List(ChatWindow.MAX_MESSAGES + 3) { Msg("user", "$it") }
-    check(ChatWindow.forReply(long, "end").size == ChatWindow.MAX_MESSAGES)
+    // The history keeps 50 — 25 from each side — while each reply still travels with 24.
+    check(ChatWindow.MAX_MESSAGES == 50)
+    check(ChatWindow.forReply(long, "end").size == ChatWindow.CONTEXT_MESSAGES)
     check(ChatWindow.forReply(emptyList(), over).single().content.length == ChatWindow.MAX_MESSAGE_CHARS)
 
     // Saved logins match by host, however the site was entered (Vault.host delegates here).
