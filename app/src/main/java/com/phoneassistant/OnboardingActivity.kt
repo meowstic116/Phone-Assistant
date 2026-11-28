@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import com.phoneassistant.SetupPolicy.Check
 import com.phoneassistant.SetupPolicy.Permission
 import com.phoneassistant.SetupPolicy.Step
